@@ -1,0 +1,71 @@
+{
+  "name": "storage-cleaner",
+  "version": "1.0.0",
+  "description": "Local-first Windows storage analysis and cleanup utility.",
+  "main": "main.js",
+  "scripts": {
+    "test": "node --test tests/unit.test.js",
+    "start": "electron .",
+    "dist:win": "electron-builder --win nsis --x64 --publish never",
+    "pack:win": "electron-builder --win dir --x64 --publish never"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "devDependencies": {
+    "electron": "^45.5.0",
+    "electron-builder": "^26.0.12"
+  },
+  "dependencies": {
+    "systeminformation": "^5.33.26"
+  },
+  "build": {
+    "appId": "com.storagecleaner.desktop",
+    "productName": "Storage Cleaner",
+    "asar": true,
+    "directories": {
+      "output": "dist",
+      "buildResources": "assets"
+    },
+    "files": [
+      "package.json",
+      "main.js",
+      "preload.js",
+      "index.html",
+      "app.css",
+      "appShell.js",
+      "renderer.js",
+      "cleanupResults.js",
+      "deepStorageUI.js",
+      "activityTracker.js",
+      "appScanner.js",
+      "scanner.js",
+      "scanners/**/*",
+      "assets/**/*"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "assets/app.ico",
+      "executableName": "StorageCleaner",
+      "artifactName": "Storage-Cleaner-Setup-${version}-${arch}.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Storage Cleaner",
+      "runAfterFinish": true
+    },
+    "publish": null
+  }
+}

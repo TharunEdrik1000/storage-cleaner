@@ -1,0 +1,510 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta http-equiv="Content-Security-Policy"
+          content="default-src 'self'; style-src 'self' 'unsafe-inline';">
+    <title>Storage Cleaner</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+
+    <style>
+        /* ── Base ─────────────────────────────────────────────────────────── */
+        *, *::before, *::after { box-sizing: border-box; }
+
+        body {
+            background: #101114;
+            color: #e5e7eb;
+            font-family: Arial, sans-serif;
+            padding: 35px;
+            margin: 0;
+        }
+
+        h1 { margin-bottom: 4px; }
+        h2 { margin-top: 32px; margin-bottom: 12px; color: #c4c6d0; }
+
+        /* ── Cards ────────────────────────────────────────────────────────── */
+        .card {
+            background: #1b1d23;
+            padding: 16px 20px;
+            border-radius: 12px;
+            margin-bottom: 10px;
+        }
+        .card h3 { margin: 0 0 6px; font-size: 1rem; }
+        .card p  { margin: 2px 0; font-size: 0.875rem; color: #9ca3af; }
+
+        small {
+            color: #6b7280;
+            overflow-wrap: anywhere;
+            font-size: 0.8rem;
+        }
+
+        /* ── Buttons ──────────────────────────────────────────────────────── */
+        button {
+            background: #6366f1;
+            color: white;
+            padding: 12px 24px;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 1rem;
+            transition: background 0.15s;
+        }
+        button:hover:not(:disabled) { background: #4f52d8; }
+        button:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+
+        .secondary-btn {
+            background: #252830;
+            color: #d1d5db;
+            border: 1px solid #374151;
+            border-radius: 6px;
+            padding: 6px 14px;
+            font-size: 0.85rem;
+            cursor: pointer;
+            transition: background 0.15s;
+        }
+        .secondary-btn:hover:not(:disabled) { background: #323644; }
+
+        /* ── Progress bars ────────────────────────────────────────────────── */
+        progress {
+            width: 100%;
+            height: 8px;
+            accent-color: #6366f1;
+            border-radius: 4px;
+        }
+
+        /* ── Scan status bar ──────────────────────────────────────────────── */
+        #scan-controls { margin-top: 24px; }
+
+        #scan-status {
+            margin-top: 16px;
+            background: #1b1d23;
+            border-radius: 10px;
+            padding: 14px 18px;
+        }
+
+        .phase-label {
+            font-size: 0.9rem;
+            color: #a5b4fc;
+            margin-bottom: 8px;
+        }
+
+        /* ── Category (expandable) sections ──────────────────────────────── */
+        .category-section {
+            margin-top: 24px;
+        }
+
+        .category-header {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            background: #1b1d23;
+            border-radius: 10px;
+            padding: 14px 18px;
+            cursor: pointer;
+            user-select: none;
+            transition: background 0.15s;
+        }
+        .category-header:hover { background: #22252e; }
+
+        .category-title {
+            font-size: 1.1rem;
+            font-weight: bold;
+            flex: 1;
+        }
+
+        .count-badge {
+            background: #374151;
+            color: #d1d5db;
+            border-radius: 999px;
+            padding: 2px 10px;
+            font-size: 0.8rem;
+        }
+
+        .size-badge {
+            color: #9ca3af;
+            font-size: 0.85rem;
+        }
+
+        .chevron {
+            font-size: 0.75rem;
+            color: #6b7280;
+            transition: transform 0.2s;
+        }
+        .chevron.collapsed { transform: rotate(-90deg); }
+
+        .category-body {
+            margin-top: 8px;
+        }
+        .category-body.hidden { display: none; }
+
+        /* ── Badges ───────────────────────────────────────────────────────── */
+        .badge {
+            display: inline-block;
+            border-radius: 999px;
+            padding: 1px 9px;
+            font-size: 0.72rem;
+            font-weight: 600;
+            margin-right: 4px;
+        }
+
+        .protected-badge {
+            background: #78350f;
+            color: #fde68a;
+        }
+
+        .badge-cleanup-candidate {
+            background: #064e3b;
+            color: #6ee7b7;
+            border: 1px solid #059669;
+        }
+
+        .badge-needs-review {
+            background: #78350f;
+            color: #fde68a;
+            border: 1px solid #d97706;
+        }
+
+        .badge-confidence-high {
+            background: #1f2937;
+            color: #93c5fd;
+            border: 1px solid #374151;
+        }
+
+        .badge-confidence-medium {
+            background: #1f2937;
+            color: #fcd34d;
+            border: 1px solid #374151;
+        }
+
+        .badge-confidence-low {
+            background: #1f2937;
+            color: #9ca3af;
+            border: 1px solid #374151;
+        }
+
+        .badge-manual-protected {
+            background: #1e3a5f;
+            color: #93c5fd;
+            border: 1px solid #3b82f6;
+        }
+
+        .source-badge-epic    { background: #1a1f2e; color: #818cf8; }
+        .source-badge-steam   { background: #1a2435; color: #60a5fa; }
+        .source-badge-riot    { background: #2d1b1b; color: #f87171; }
+        .source-badge-msstore { background: #1a2820; color: #34d399; }
+        .source-badge-registry{ background: #1f1f1f; color: #9ca3af; }
+        .source-badge-system  { background: #1c1c1c; color: #6b7280; }
+
+        /* ── Error section ────────────────────────────────────────────────── */
+        #scan-errors {
+            margin-top: 20px;
+            background: #2a1515;
+            border: 1px solid #7f1d1d;
+            border-radius: 10px;
+            padding: 14px 18px;
+        }
+        #scan-errors h3 { color: #f87171; margin: 0 0 8px; }
+        .error-item {
+            font-size: 0.85rem;
+            color: #fca5a5;
+            margin-bottom: 4px;
+        }
+        .error-item strong { color: #f87171; }
+
+        /* ── Versions pill row ────────────────────────────────────────────── */
+        .versions-row {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 4px;
+            margin: 4px 0 2px;
+        }
+        .version-pill {
+            background: #252830;
+            color: #9ca3af;
+            border-radius: 999px;
+            padding: 1px 8px;
+            font-size: 0.72rem;
+        }
+
+        /* ── Add-on content sub-list ──────────────────────────────────────── */
+        .addon-toggle {
+            font-size: 0.78rem;
+            color: #818cf8;
+            cursor: pointer;
+            user-select: none;
+            margin-top: 6px;
+            display: inline-block;
+        }
+        .addon-toggle:hover { text-decoration: underline; }
+        .addon-list {
+            margin-top: 6px;
+            padding-left: 12px;
+            border-left: 2px solid #374151;
+        }
+        .addon-list.hidden { display: none; }
+        .addon-item {
+            font-size: 0.8rem;
+            color: #9ca3af;
+            padding: 3px 0;
+        }
+
+        /* ── Size kind labels ─────────────────────────────────────────────── */
+        .size-verified  { color: #34d399; }
+        .size-estimated { color: #9ca3af; }
+        .size-unknown   { color: #6b7280; font-style: italic; }
+
+        /* ── Path status indicators ───────────────────────────────────────── */
+        .path-inaccessible { color: #f59e0b; font-size: 0.75rem; }
+        .path-verified     { color: #34d399; font-size: 0.75rem; }
+
+        /* ── Deep folder measurement button ──────────────────────────────── */
+        .measure-btn {
+            background: #252830;
+            color: #a5b4fc;
+            border: 1px solid #374151;
+            border-radius: 6px;
+            padding: 3px 8px;
+            font-size: 0.75rem;
+            cursor: pointer;
+            margin-left: 8px;
+            transition: all 0.15s;
+        }
+        .measure-btn:hover {
+            background: #313542;
+            color: #ffffff;
+        }
+
+        /* ── Language variants pill ───────────────────────────────────────── */
+        .lang-pill {
+            background: #1e293b;
+            color: #38bdf8;
+            border-radius: 999px;
+            padding: 1px 7px;
+            font-size: 0.72rem;
+            margin-right: 3px;
+        }
+
+        /* ── Development app badge ────────────────────────────────────────── */
+        .badge-development {
+            background: #1e1b4b;
+            color: #a5b4fc;
+        }
+
+        /* ── Launcher stubs nested under main game ────────────────────────── */
+        .stub-box {
+            margin-top: 6px;
+            padding: 6px 10px;
+            background: #16181d;
+            border-left: 2px solid #6366f1;
+            border-radius: 4px;
+            font-size: 0.8rem;
+            color: #9ca3af;
+        }
+
+        /* ── Activity tracking display box inside card ─────────────────────── */
+        .activity-box {
+            margin-top: 8px;
+            padding: 8px 12px;
+            background: #14161c;
+            border-radius: 6px;
+            font-size: 0.82rem;
+            color: #9ca3af;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 8px;
+            border: 1px solid #22252e;
+        }
+        .activity-stats {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+            align-items: center;
+        }
+        .status-running {
+            color: #34d399;
+            font-weight: 600;
+        }
+        .status-inactive {
+            color: #9ca3af;
+        }
+        .status-unknown {
+            color: #6b7280;
+            font-style: italic;
+        }
+        .protect-btn {
+            background: #1e293b;
+            color: #93c5fd;
+            border: 1px solid #3b82f6;
+            border-radius: 6px;
+            padding: 3px 9px;
+            font-size: 0.75rem;
+            cursor: pointer;
+            transition: all 0.15s;
+        }
+        .protect-btn:hover {
+            opacity: 0.9;
+        }
+        .protect-btn.active {
+            background: #1e3a5f;
+            color: #60a5fa;
+            border-color: #60a5fa;
+        }
+        .cleanup-panel { margin-top: 12px; background:#17191f; border:1px solid #2b2f39; padding:22px; border-radius:14px; }
+        .cleanup-panel h2 { margin:0 0 8px; color:#f3f4f6; }
+        .muted-message { color:#9ca3af; font-size:0.9rem; line-height:1.5; }
+        .decision-metrics { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:12px; margin:18px 0; }
+        .decision-metric { padding:16px; border:1px solid #343845; border-radius:10px; background:#1d2028; display:grid; gap:7px; }
+        .decision-metric span { color:#b5b9c5; font-size:.85rem; }
+        .decision-metric strong { font-size:1.6rem; }
+        .clean-metric strong {color:#86efac;}
+        .result-tabs { display:flex; flex-wrap:wrap; gap:6px; border-bottom:1px solid #333743; padding-bottom:10px; }
+        .result-tabs button { background:transparent; color:#aeb5c4; padding:9px 15px; font-size:.9rem; }
+        .result-tabs button.active { background:#30334c; color:#e0e7ff; font-weight:600; }
+        .decision-row { display:flex; justify-content:space-between; align-items:flex-start; gap:14px; padding:14px 0; border-bottom:1px solid #2c303a; }
+        .decision-row h3 { margin:0 0 5px; font-size:.95rem; overflow-wrap:anywhere; }
+        .decision-row p { margin:0; font-size:.82rem; color:#a5adba; line-height:1.4; }
+        .decision-row strong { white-space:nowrap; font-size:.85rem; color:#e5e7eb; }
+        .decision-info { min-width:0; }
+        .decision-info details { margin-top:6px; color:#a5b4fc; font-size:.78rem; }
+        .decision-info summary { cursor:pointer; }
+        .result-pagination { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-top:16px; color:#9ca3af; font-size:.85rem; }
+        .inventory-select { color:#e5e7eb; background:#252830; border:1px solid #374151; border-radius:8px; padding:8px 12px; margin-bottom:12px; }
+        .personal-filters { display:flex; flex-wrap:wrap; gap:8px; }
+        .cleanup-selection-bar { display:flex; align-items:center; flex-wrap:wrap; gap:10px; padding:12px; margin:10px 0; background:#22252d; border-radius:9px; }
+        .cleanup-selection-bar input,.cleanup-check { accent-color:#6366f1; width:17px; height:17px; flex-shrink:0; }
+        .cleanup-selection-bar label { display:flex; align-items:center; font-size:.85rem; cursor:pointer; }
+        .selected-total { margin-left:auto; color:#d1d5db; font-size:.85rem; }
+        .cleanup-delete { background:#a63737; padding:9px 12px; font-size:.85rem; }
+        .cleanup-delete:hover:not(:disabled) { background:#923030; }
+        .decision-info { flex:1; }
+            .deep-panel { margin:18px 0; }
+        .deep-panel > summary { cursor:pointer; font-weight:650; font-size:1rem; }
+        .deep-panel > summary::marker { color:#a5b4fc; }
+        .deep-controls { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin:12px 0; }
+        .deep-controls > select,.deep-controls > input { max-width:100%; min-width:0; }
+        .deep-metrics { display:grid; grid-template-columns:repeat(auto-fit,minmax(160px,1fr)); gap:8px; margin:12px 0; }
+        .deep-metric { display:flex; flex-direction:column; gap:5px; background:#1e2029; padding:12px; border-radius:8px; }
+        .deep-metric small { color:#a5adba; }
+        .deep-metric strong { font-size:1rem; }
+        .deep-section { margin:18px 0; border-top:1px solid #333743; padding-top:12px; }
+        .deep-stacked { display:flex; width:100%; height:28px; border-radius:5px; overflow:hidden; margin:12px 0; }
+        .deep-stacked div { min-width:0; flex-basis:0; }
+        .deep-category { display:grid; grid-template-columns:10px 1fr auto; align-items:center; gap:8px; margin:8px 0; font-size:.85rem; }
+        .deep-dot { width:9px; height:9px; border-radius:3px; }
+        .deep-folder { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:5px 10px; align-items:center; margin:11px 0; font-size:.85rem; }
+        .deep-folder-name { background:transparent; color:#c7d2fe; text-align:left; padding:4px 0; overflow-wrap:anywhere; }
+        .deep-meter { grid-column:1/-1; height:7px; background:#292c36; border-radius:3px; overflow:hidden; }
+        .deep-meter-fill { height:100%; border-radius:3px; }
+        .deep-path { overflow-wrap:anywhere; word-break:break-word; }
+    </style>
+    <link rel="stylesheet" href="app.css">
+</head>
+
+<body>
+    <svg class="svg-symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+        <symbol id="icon-home" viewBox="0 0 24 24"><rect x="3" y="3" width="8" height="8" rx="2"/><rect x="13" y="3" width="8" height="8" rx="2"/><rect x="3" y="13" width="8" height="8" rx="2"/><rect x="13" y="13" width="8" height="8" rx="2"/></symbol>
+        <symbol id="icon-clean" viewBox="0 0 24 24"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3ZM20 14v6m-3-3h6M4 3v5M1.5 5.5h5"/></symbol>
+        <symbol id="icon-drive" viewBox="0 0 24 24"><path d="M4 4h16l2 10H2L4 4Z"/><rect x="2" y="14" width="20" height="6" rx="2"/><path d="M6 17h4m7 0h1"/></symbol>
+        <symbol id="icon-history" viewBox="0 0 24 24"><path d="M3 11a9 9 0 1 1 2.5 6.3M3 4v7h7m2-4v5l3 2"/></symbol>
+        <symbol id="icon-settings" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 3v2m0 14v2M3 12h2m14 0h2M5.6 5.6 7 7m10 10 1.4 1.4m0-12.8L17 7M7 17l-1.4 1.4"/><circle cx="12" cy="12" r="8"/></symbol>
+        <symbol id="icon-scan" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></symbol>
+        <symbol id="icon-arrow" viewBox="0 0 24 24"><path d="M4 12h15m-6-6 6 6-6 6"/></symbol>
+        <symbol id="icon-lock" viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 4v3"/></symbol>
+        <symbol id="icon-bin" viewBox="0 0 24 24"><path d="M4 7h16m-11-4h6m3 4-1 14H7L6 7m4 4v6m4-6v6"/></symbol>
+    </svg>
+    <aside class="sidebar">
+        <div class="brand">
+            <img src="assets/logo.svg" alt="" width="43" height="43">
+            <div><strong>Storage Cleaner</strong><span>Desktop utility</span></div>
+        </div>
+        <div class="nav-label">WORKSPACE</div>
+        <nav class="main-nav" aria-label="Main navigation">
+            <button type="button" data-page="overview" class="nav-link" aria-current="page"><svg><use href="#icon-home"/></svg>Overview</button>
+            <button type="button" data-page="cleanup" class="nav-link"><svg><use href="#icon-clean"/></svg>Smart cleanup</button>
+            <button type="button" data-page="explorer" class="nav-link"><svg><use href="#icon-drive"/></svg>Storage explorer</button>
+            <button type="button" data-page="history" class="nav-link"><svg><use href="#icon-history"/></svg>Cleanup history</button>
+            <button type="button" data-page="settings" class="nav-link"><svg><use href="#icon-settings"/></svg>Settings</button>
+        </nav>
+        <div class="sidebar-bottom">
+            <div class="privacy-panel"><svg><use href="#icon-lock"/></svg><div><strong>Local by design</strong><span>Your scans and history stay on this PC.</span></div></div>
+            <small>STORAGE CLEANER · v1.0</small>
+        </div>
+    </aside>
+    <main class="workspace">
+        <header class="topbar">
+            <div><div class="eyebrow">YOUR WORKSPACE</div><h1 id="page-title">Overview</h1></div>
+            <button id="scanPC" type="button" class="scan-cta"><svg><use href="#icon-scan"/></svg>Scan PC</button>
+        </header>
+        <div id="scan-status" role="status" aria-live="polite" style="display:none">
+            <div class="phase-label" id="phase-label">Preparing…</div>
+            <progress id="scan-progress" max="9" value="0" aria-label="PC scan progress"></progress>
+        </div>
+        <section class="page" id="page-overview">
+            <div class="hero">
+                <div class="hero-content"><span class="status-pill"><span class="status-dot"></span>Ready to clean</span>
+                    <h2>Storage in control.</h2>
+                    <p>Find what takes up space, review what you don't need, and remove it on your terms.</p>
+                    <span class="hero-foot" id="dashboard-last-scan">Run your first scan to discover cleanup opportunities.</span>
+                </div>
+                <div class="hero-art" aria-hidden="true"><svg viewBox="0 0 268 200"><circle cx="137" cy="101" r="88" fill="none" stroke="#1d4948" stroke-width="1"/><circle cx="137" cy="101" r="69" fill="none" stroke="#235b55" stroke-width="1"/><circle cx="137" cy="101" r="52" fill="#173c3c" stroke="#3b9f89" stroke-width="1.5"/><circle cx="137" cy="101" r="88" fill="none" stroke="#55e6bf" stroke-width="5" stroke-dasharray="165 550" stroke-linecap="round" transform="rotate(-95 137 101)"/><g fill="#55e6bf"><path d="M113 73h48l8 24h-64z"/><rect x="104" y="101" width="66" height="22" rx="5"/></g><path d="M112 112h22" stroke="#0c2929" stroke-width="3" stroke-linecap="round"/><circle cx="158" cy="112" r="3" fill="#0c2929"/><circle cx="212" cy="147" r="5" fill="#55e6bf"/><path d="M56 50v14m-7-7h14m157-3v14m-7-7h14" stroke="#6bebca" stroke-width="1.5" stroke-linecap="round"/></svg></div>
+            </div>
+            <div class="section-heading"><div><h2>Storage overview</h2><p>Available space across your drives.</p></div><span class="soft-label">LIVE DRIVE USAGE</span></div>
+            <div id="storage" class="drive-grid" aria-live="polite"><p class="muted-message">Checking drives…</p></div>
+            <div class="section-heading"><div><h2>Smart cleanup</h2><p>Review results from your latest PC scan.</p></div><button class="text-btn" type="button" data-go-page="cleanup">Review results <svg><use href="#icon-arrow"/></svg></button></div>
+            <div class="overview-metrics">
+                <article class="summary-card"><span class="metric-overline">Optional cleanup</span><strong id="dashboard-clean-bytes">—</strong><span>Estimated from the latest scan</span></article>
+                <article class="summary-card"><span class="metric-overline">Old personal files</span><strong id="dashboard-personal">—</strong><span>Files and folders to review</span></article>
+                <article class="summary-card"><span class="metric-overline">Apps &amp; games</span><strong id="dashboard-apps">—</strong><span>Detected installations</span></article>
+            </div>
+            <div class="section-heading"><div><h2>Cleanup activity</h2><p>Only successful cleanup actions are recorded.</p></div><button type="button" class="text-btn" data-go-page="history">View history <svg><use href="#icon-arrow"/></svg></button></div>
+            <div class="activity-summary card"><div><span>Moved to Recycle Bin</span><strong id="dashboard-moved">—</strong></div><div><span>Items moved</span><strong id="dashboard-items">—</strong></div><div><span>Verified uninstalls</span><strong id="dashboard-uninstalls">—</strong></div></div>
+            <p class="muted-message fine-print">Moved bytes are an estimate, not guaranteed space recovered. Recycle Bin items still occupy storage until removed from the bin.</p>
+        </section>
+        <section class="page" id="page-cleanup" hidden>
+            <div class="page-intro"><span class="eyebrow">REVIEW &amp; REMOVE</span><h2>Make room for what matters.</h2><p>One scan finds optional cleanup, old personal files, duplicate files, leftover caches and installed apps.</p></div>
+            <div id="cleanup-empty" class="empty-state card"><div class="empty-icon"><svg><use href="#icon-clean"/></svg></div><h3>No scan results yet</h3><p>Click Scan PC above to check this computer. Nothing is selected or removed automatically.</p></div>
+            <div id="cleanup-report" class="card" style="display:none"></div>
+            <div id="scan-results" style="display:none"></div>
+            <div id="scan-errors" style="display:none"></div>
+        </section>
+        <section class="page" id="page-explorer" hidden>
+            <div class="page-intro"><span class="eyebrow">DRIVE ANALYSIS</span><h2>See where your storage goes.</h2><p>Explore folders, large files and installed software with a deeper, read-only analysis.</p></div>
+            <details id="deep-storage-panel" class="card deep-panel">
+                <summary>Deep storage analysis</summary><div id="deep-storage-body"></div>
+            </details>
+        </section>
+        <section class="page" id="page-history" hidden>
+            <div class="page-intro"><span class="eyebrow">LOCAL ACTIVITY LOG</span><h2>Your cleanup history.</h2><p>Review successful actions over time. No file names, paths or contents are stored in this log.</p></div>
+            <div class="overview-metrics history-metrics">
+                <article class="summary-card"><span class="metric-overline">Moved to Recycle Bin</span><strong id="history-bytes">—</strong><span>Approximate logical file size</span></article>
+                <article class="summary-card"><span class="metric-overline">Items moved</span><strong id="history-items">—</strong><span>Files and folders</span></article>
+                <article class="summary-card"><span class="metric-overline">Verified uninstalls</span><strong id="history-uninstalls">—</strong><span>Installation removal verified</span></article>
+            </div>
+            <div class="history-note card"><svg><use href="#icon-bin"/></svg><p>Moving files to the Recycle Bin does not guarantee immediate free space. Restoring files or app data may change actual disk usage. Uninstall sizes are not counted as recovered bytes.</p></div>
+            <div class="card history-log"><div class="history-heading"><div><h3>Recent cleanups</h3><p id="history-count">Loading history…</p></div><button type="button" id="clearCleanupHistoryBtn" class="secondary-btn" disabled>Clear log</button></div>
+                <p id="history-status" class="muted-message" role="status"></p><div id="history-entries"></div><div id="history-pagination" class="result-pagination" hidden><button type="button" id="history-prev" class="secondary-btn">Previous</button><span id="history-page"></span><button type="button" id="history-next" class="secondary-btn">Next</button></div>
+            </div>
+        </section>
+        <section class="page" id="page-settings" hidden>
+            <div class="page-intro"><span class="eyebrow">YOUR PREFERENCES</span><h2>Settings &amp; privacy.</h2><p>Optional activity tracking helps you review applications. It is not necessary to scan or clean your storage.</p></div>
+            <div class="card settings-card" id="activity-tracking-panel">
+                <div class="settings-row"><div><h3>Application activity tracking</h3><p>Record observed application sessions and runtime on this PC every 60 seconds. Disabled by default; no command lines or raw process lists are stored.</p></div>
+                    <label class="toggle-label"><input type="checkbox" id="trackingToggle"><span class="toggle-track" aria-hidden="true"></span><span id="trackingToggleLabel">Enable tracking</span></label></div>
+                <div id="trackingStatusIndicator" class="muted-message">Status: Tracking disabled</div>
+                <div class="settings-row settings-divider"><div><h3>Recorded activity history</h3><p>Clear app and game observation records without changing cleanup history or protected-app settings.</p></div><button id="clearHistoryBtn" type="button" class="secondary-btn">Clear activity history</button></div>
+            </div>
+            <div class="card settings-card"><h3>About Storage Cleaner</h3><p>Version 1.0 · Windows desktop application</p><p>Cleanup only follows your confirmed selections. Protected system components and shared game caches remain excluded.</p><small>Local scans · Recycle Bin cleanup · Official uninstallers</small></div>
+        </section>
+        <footer class="workspace-footer"><span>Storage Cleaner</span><span>Review first. Clean with confidence.</span></footer>
+    </main>
+    <script src="cleanupResults.js"></script>
+    <script src="renderer.js"></script>
+    <script src="appShell.js"></script>
+    <script src="deepStorageUI.js"></script>
+</body>
+</html>
